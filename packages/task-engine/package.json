@@ -1,0 +1,15 @@
+{
+  "name": "@liulanqi/task-engine",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "dependencies": {
+    "@liulanqi/browser-runtime": "0.1.0",
+    "@liulanqi/db": "0.1.0",
+    "@liulanqi/llm-core": "0.1.0",
+    "@liulanqi/logger": "0.1.0",
+    "@liulanqi/planner": "0.1.0",
+    "@liulanqi/shared": "0.1.0"
+  }
+}

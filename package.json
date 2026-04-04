@@ -1,0 +1,23 @@
+{
+  "name": "liulanqi-mvp",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b --pretty false",
+    "dev:api": "tsx apps/api/src/index.ts",
+    "dev:worker": "tsx apps/worker/src/index.ts",
+    "test": "npm run link:workspaces && tsc -b --pretty false && node --test tests/**/*.test.mjs",
+    "link:workspaces": "node scripts/link-workspaces.mjs",
+    "dev:browser-service": "tsx apps/browser-service/src/index.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.2",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3"
+  }
+}

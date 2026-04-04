@@ -1,0 +1,38 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/shared"
+    },
+    {
+      "path": "packages/logger"
+    },
+    {
+      "path": "packages/config"
+    },
+    {
+      "path": "packages/planner"
+    },
+    {
+      "path": "packages/llm-core"
+    },
+    {
+      "path": "packages/browser-runtime"
+    },
+    {
+      "path": "packages/db"
+    },
+    {
+      "path": "packages/task-engine"
+    },
+    {
+      "path": "apps/api"
+    },
+    {
+      "path": "apps/worker"
+    },
+    {
+      "path": "apps/browser-service"
+    }
+  ]
+}

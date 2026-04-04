@@ -1,0 +1,12 @@
+{
+  "name": "@liulanqi/browser-service",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "dependencies": {
+    "@liulanqi/browser-runtime": "0.1.0",
+    "@liulanqi/config": "0.1.0",
+    "@liulanqi/logger": "0.1.0"
+  }
+}

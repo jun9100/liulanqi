@@ -1,0 +1,32 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "rootDir": "src",
+    "tsBuildInfoFile": "./dist/tsconfig.tsbuildinfo",
+    "outDir": "./dist"
+  },
+  "references": [
+    {
+      "path": "../browser-runtime"
+    },
+    {
+      "path": "../db"
+    },
+    {
+      "path": "../llm-core"
+    },
+    {
+      "path": "../logger"
+    },
+    {
+      "path": "../planner"
+    },
+    {
+      "path": "../shared"
+    }
+  ],
+  "include": [
+    "src"
+  ]
+}

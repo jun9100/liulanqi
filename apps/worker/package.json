@@ -1,0 +1,12 @@
+{
+  "name": "@liulanqi/worker",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "dependencies": {
+    "@liulanqi/config": "0.1.0",
+    "@liulanqi/logger": "0.1.0",
+    "@liulanqi/task-engine": "0.1.0"
+  }
+}
