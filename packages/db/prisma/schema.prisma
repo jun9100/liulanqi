@@ -1,0 +1,20 @@
+// Placeholder Prisma schema for next phase.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Task {
+  id             String   @id
+  goal           String
+  idempotencyKey String?  @unique
+  status         String
+  result         String?
+  error          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}

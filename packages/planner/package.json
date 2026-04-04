@@ -1,0 +1,10 @@
+{
+  "name": "@liulanqi/planner",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "dependencies": {
+    "@liulanqi/shared": "0.1.0"
+  }
+}

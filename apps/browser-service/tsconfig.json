@@ -1,0 +1,23 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "rootDir": "src",
+    "tsBuildInfoFile": "./dist/tsconfig.tsbuildinfo",
+    "outDir": "./dist"
+  },
+  "references": [
+    {
+      "path": "../../packages/browser-runtime"
+    },
+    {
+      "path": "../../packages/config"
+    },
+    {
+      "path": "../../packages/logger"
+    }
+  ],
+  "include": [
+    "src"
+  ]
+}
