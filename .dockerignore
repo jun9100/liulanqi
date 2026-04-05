@@ -1,0 +1,11 @@
+.git
+.DS_Store
+node_modules
+apps/*/dist
+packages/*/dist
+tests
+.tmp*
+.browserbase-like
+*.log
+cap_*.png
+tmp_*

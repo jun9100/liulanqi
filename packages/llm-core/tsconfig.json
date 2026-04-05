@@ -6,6 +6,11 @@
     "tsBuildInfoFile": "./dist/tsconfig.tsbuildinfo",
     "outDir": "./dist"
   },
+  "references": [
+    {
+      "path": "../shared"
+    }
+  ],
   "include": [
     "src"
   ]

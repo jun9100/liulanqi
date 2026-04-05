@@ -4,6 +4,13 @@ export interface AppConfig {
   browserProvider: string;
   browserServiceUrl?: string;
   browserServiceAccessToken?: string;
+  browserbaseApiKey?: string;
+  browserbaseProjectId: string;
+  browserbaseDataDir: string;
+  browserServiceRuntime: string;
+  browserHeadless: boolean;
+  browserExecutablePath?: string;
+  browserLaunchTimeoutMs: number;
   browserSessionTtlMs: number;
   browserMaxSessions: number;
   apiAuthEnabled: boolean;
@@ -22,6 +29,13 @@ export const config: AppConfig = {
   browserProvider: process.env.BROWSER_PROVIDER ?? "mock",
   browserServiceUrl: process.env.BROWSER_SERVICE_URL,
   browserServiceAccessToken: process.env.BROWSER_SERVICE_ACCESS_TOKEN,
+  browserbaseApiKey: process.env.BROWSERBASE_API_KEY ?? process.env.BROWSER_SERVICE_ACCESS_TOKEN,
+  browserbaseProjectId: process.env.BROWSERBASE_PROJECT_ID ?? "local-project",
+  browserbaseDataDir: process.env.BROWSERBASE_DATA_DIR ?? ".browserbase-like",
+  browserServiceRuntime: process.env.BROWSER_SERVICE_RUNTIME ?? "mock",
+  browserHeadless: (process.env.BROWSER_HEADLESS ?? "true") === "true",
+  browserExecutablePath: process.env.BROWSER_EXECUTABLE_PATH,
+  browserLaunchTimeoutMs: Number(process.env.BROWSER_LAUNCH_TIMEOUT_MS ?? 15000),
   browserSessionTtlMs: Number(process.env.BROWSER_SESSION_TTL_MS ?? 600000),
   browserMaxSessions: Number(process.env.BROWSER_MAX_SESSIONS ?? 5),
   apiAuthEnabled: (process.env.API_AUTH_ENABLED ?? "false") === "true",

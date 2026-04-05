@@ -5,3 +5,6 @@ dist
 npm-debug.log*
 
 *.tsbuildinfo
+.browserbase-like/
+.tmp-browserbase-*/
+.tmp-browserbase-*

@@ -1,0 +1,22 @@
+services:
+  browserbase-like:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: liulanqi-browserbase-like:local
+    init: true
+    shm_size: "1gb"
+    ports:
+      - "8787:8787"
+    environment:
+      BROWSER_SERVICE_RUNTIME: "local"
+      BROWSER_HEADLESS: "true"
+      BROWSER_SERVICE_PORT: "8787"
+      BROWSERBASE_API_KEY: "bb-local"
+      BROWSERBASE_PROJECT_ID: "proj-local"
+      BROWSERBASE_DATA_DIR: "/data/browserbase-like"
+    volumes:
+      - browserbase_data:/data
+
+volumes:
+  browserbase_data:

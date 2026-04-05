@@ -13,6 +13,8 @@ import {
 } from '../packages/browser-runtime/dist/index.js';
 import { createBrowserRuntime } from '../packages/browser-runtime/dist/provider.js';
 
+const originalFetch = global.fetch;
+
 test('browser session lifecycle', async () => {
   const session = await createSession();
   assert.ok(session.id);
@@ -76,4 +78,80 @@ test('session creation respects max concurrent capacity', async () => {
     () => runtime.createSession(),
     /session capacity reached: 1/
   );
+});
+
+test('remote browser runtime sends read-many items as an array payload', async () => {
+  const calls = [];
+  global.fetch = async (url, init) => {
+    calls.push({ url, init });
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return {
+          values: [
+            { selector: '#title', value: 'Example Domain' },
+            { selector: 'a', value: 'https://iana.org/domains/example' }
+          ]
+        };
+      },
+      async text() {
+        return '';
+      }
+    };
+  };
+
+  const runtime = createBrowserRuntime({
+    provider: 'remote',
+    browserServiceUrl: 'http://127.0.0.1:8787',
+    browserServiceAccessToken: 'bb-local'
+  });
+
+  const values = await runtime.readManyFromSession('session-1', [
+    { selector: '#title', field: 'text' },
+    { selector: 'a', field: 'href' }
+  ]);
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'http://127.0.0.1:8787/sessions/session-1/read-many');
+  const body = JSON.parse(calls[0].init.body);
+  assert.deepEqual(body.items, [
+    { selector: '#title', field: 'text' },
+    { selector: 'a', field: 'href' }
+  ]);
+  assert.equal(values[0].value, 'Example Domain');
+  assert.equal(values[1].value, 'https://iana.org/domains/example');
+});
+
+test('remote browser runtime downloads screenshot bytes', async () => {
+  const calls = [];
+  global.fetch = async (url, init) => {
+    calls.push({ url, init });
+    return {
+      ok: true,
+      status: 200,
+      async arrayBuffer() {
+        return Uint8Array.from([137, 80, 78, 71]).buffer;
+      },
+      async text() {
+        return '';
+      }
+    };
+  };
+
+  const runtime = createBrowserRuntime({
+    provider: 'remote',
+    browserServiceUrl: 'http://127.0.0.1:8787',
+    browserServiceAccessToken: 'bb-local'
+  });
+
+  const bytes = await runtime.captureScreenshot('session-1', { fullPage: true });
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'http://127.0.0.1:8787/sessions/session-1/screenshot?fullPage=1');
+  assert.deepEqual(Array.from(bytes ?? []), [137, 80, 78, 71]);
+});
+
+test.after(() => {
+  global.fetch = originalFetch;
 });

@@ -5,6 +5,8 @@ import { planFromGoal } from "@liulanqi/planner";
 import type { Task } from "@liulanqi/shared";
 import type { TaskRepository } from "@liulanqi/db";
 import { randomUUID } from "node:crypto";
+export { BrowserAgentRunner } from "./agent-runner.js";
+export type { BrowserAgentRunHooks, BrowserAgentRunResult, BrowserAgentStepRecord } from "./agent-runner.js";
 
 export interface TaskEngineOptions {
   stepTimeoutMs?: number;
