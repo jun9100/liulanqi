@@ -62,6 +62,7 @@ test("llm-core calls openai-compatible api when env config is present", async ()
   assert.equal(calls[0].url, "https://sg.fansoar.com:28081/v1/chat/completions");
   const body = JSON.parse(calls[0].init.body);
   assert.equal(body.model, "coder-model");
+  assert.equal(body.stream, false);
   assert.equal(body.messages[0].role, "system");
   assert.equal(body.messages[1].role, "user");
 });

@@ -65,6 +65,7 @@ async function requestOpenAiCompatibleCompletion(
     body: JSON.stringify({
       model: runtime.model,
       temperature,
+      stream: false,
       messages
     })
   });

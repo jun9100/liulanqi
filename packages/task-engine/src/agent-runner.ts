@@ -17,7 +17,7 @@ import { planBrowserAgentAction, type BrowserAgentHistoryItem } from "@liulanqi/
 import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { BrowserAgentAction, BrowserPageSnapshot } from "@liulanqi/shared";
+import type { BrowserAgentAction, BrowserPageElement, BrowserPageSnapshot } from "@liulanqi/shared";
 
 export interface BrowserAgentStepRecord {
   step: number;
@@ -95,6 +95,128 @@ async function saveScreenshotArtifact(sessionId: string, step: number, bytes: Ui
   return filePath;
 }
 
+function normalizeText(value: string | undefined): string {
+  return (value ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function hasCookieBanner(snapshot: BrowserPageSnapshot): boolean {
+  const combined = normalizeText(snapshot.text);
+  if (
+    combined.includes("cookie") ||
+    combined.includes("cookies") ||
+    combined.includes("cookie 首选项") ||
+    combined.includes("我们使用 cookie") ||
+    combined.includes("cookie 政策") ||
+    combined.includes("cookie settings")
+  ) {
+    return true;
+  }
+  return snapshot.elements.some((element) => {
+    const text = normalizeText(element.text);
+    const label = normalizeText(element.ariaLabel);
+    return text.includes("cookie") || label.includes("cookie");
+  });
+}
+
+function elementText(element: BrowserPageElement): string {
+  return normalizeText(element.text || element.ariaLabel || element.placeholder);
+}
+
+function findCookieButton(snapshot: BrowserPageSnapshot, texts: string[]): BrowserPageElement | undefined {
+  return snapshot.elements.find((element) => {
+    if (element.tagName !== "button" && element.tagName !== "div") return false;
+    const text = elementText(element);
+    return texts.some((candidate) => text === normalizeText(candidate) || text.includes(normalizeText(candidate)));
+  });
+}
+
+function extractEmailFromGoal(goal: string): string | undefined {
+  const match = goal.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+  return match?.[0];
+}
+
+function extractPasswordFromGoal(goal: string): string | undefined {
+  const explicit = goal.match(/(?:密码(?:是|为)?|password(?: is|:)?)[^A-Za-z0-9]*([A-Za-z0-9!@#$%^&*()_\-+=]{6,})/i);
+  if (explicit?.[1]) return explicit[1];
+  const fallback = goal.match(/\b[A-Za-z0-9!@#$%^&*()_\-+=]{6,}\b/g);
+  return fallback?.find((value) => /\d/.test(value));
+}
+
+function hasAttemptedType(history: BrowserAgentHistoryItem[], selector: string, text: string): boolean {
+  return history.some((item) => item.action?.type === "type" && item.action.selector === selector && item.action.text === text);
+}
+
+function hasAttemptedClick(history: BrowserAgentHistoryItem[], selector: string): boolean {
+  return history.some((item) => item.action?.type === "click" && item.action.selector === selector);
+}
+
+export function selectPreplannedAction(
+  goal: string,
+  snapshot: BrowserPageSnapshot,
+  history: BrowserAgentHistoryItem[]
+): BrowserAgentAction | undefined {
+  const email = extractEmailFromGoal(goal);
+  const password = extractPasswordFromGoal(goal);
+
+  const emailField = snapshot.elements.find((element) => {
+    if (element.tagName !== "input") return false;
+    const selector = normalizeText(element.selector);
+    const placeholder = normalizeText(element.placeholder);
+    const label = normalizeText(element.ariaLabel);
+    return element.type === "email" || selector.includes("email") || placeholder.includes("电子邮件") || placeholder.includes("email") || label.includes("电子邮件") || label.includes("email");
+  });
+  if (email && emailField && !hasAttemptedType(history, emailField.selector, email)) {
+    return { type: "type", selector: emailField.selector, text: email };
+  }
+
+  const passwordField = snapshot.elements.find((element) => {
+    if (element.tagName !== "input") return false;
+    const selector = normalizeText(element.selector);
+    const placeholder = normalizeText(element.placeholder);
+    const label = normalizeText(element.ariaLabel);
+    return element.type === "password" || selector.includes("password") || placeholder.includes("密码") || placeholder.includes("password") || label.includes("密码") || label.includes("password");
+  });
+  if (password && passwordField && !hasAttemptedType(history, passwordField.selector, password)) {
+    return { type: "type", selector: passwordField.selector, text: password };
+  }
+
+  const continueButton = snapshot.elements.find((element) => {
+    if (element.tagName !== "button" && element.tagName !== "a") return false;
+    const text = elementText(element);
+    return [
+      "继续",
+      "注册",
+      "创建账户",
+      "免费注册",
+      "sign up",
+      "continue",
+      "create account"
+    ].some((candidate) => text === normalizeText(candidate) || text.includes(normalizeText(candidate)));
+  });
+  if (continueButton && !hasAttemptedClick(history, continueButton.selector)) {
+    return { type: "click", selector: continueButton.selector };
+  }
+
+  if (hasCookieBanner(snapshot)) {
+    const reject = findCookieButton(snapshot, ["拒绝非必需", "拒绝全部", "reject non-essential", "reject all", "only necessary", "only essential"]);
+    if (reject && !hasAttemptedClick(history, reject.selector)) {
+      return { type: "click", selector: reject.selector };
+    }
+
+    const accept = findCookieButton(snapshot, ["全部接受", "接受全部", "accept all"]);
+    if (accept && !hasAttemptedClick(history, accept.selector)) {
+      return { type: "click", selector: accept.selector };
+    }
+
+    const close = snapshot.elements.find((element) => normalizeText(element.ariaLabel) === "关闭" || normalizeText(element.ariaLabel) === "close");
+    if (close && !hasAttemptedClick(history, close.selector)) {
+      return { type: "click", selector: close.selector };
+    }
+  }
+
+  return undefined;
+}
+
 export class BrowserAgentRunner {
   private readonly maxSteps: number;
   private readonly planner: (
@@ -125,7 +247,7 @@ export class BrowserAgentRunner {
           throw new Error("browser agent snapshot unavailable");
         }
 
-        const action = await this.planner(goal, snapshot, history, step, this.maxSteps);
+        const action = selectPreplannedAction(goal, snapshot, history) ?? await this.planner(goal, snapshot, history, step, this.maxSteps);
         steps.push({ step, action, snapshot });
         history.push({ step, action, note: historyNote(action) });
         await hooks.onStep?.(steps[steps.length - 1]);

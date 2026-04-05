@@ -987,6 +987,49 @@ export class LocalPlaywrightWorkerPool implements PlaywrightWorkerPool {
     return worker.currentFrame ?? this.getCurrentPage(worker);
   }
 
+  private async resolvePreferredLocator(worker: LocalWorkerSession, selector: string): Promise<Locator | undefined> {
+    const locator = this.getCurrentBrowsingContext(worker).locator(selector);
+    const count = await locator.count().catch(() => 0);
+    if (count === 0) return undefined;
+    for (let index = 0; index < Math.min(count, 5); index += 1) {
+      const candidate = locator.nth(index);
+      const visible = await candidate.isVisible().catch(() => false);
+      if (visible) return candidate;
+    }
+    return locator.first();
+  }
+
+  private async robustClick(locator: Locator): Promise<boolean> {
+    try {
+      await locator.click({ timeout: 5000 });
+      return true;
+    } catch {}
+
+    try {
+      await locator.scrollIntoViewIfNeeded();
+      await locator.click({ timeout: 3000, force: true });
+      return true;
+    } catch {}
+
+    try {
+      await locator.dispatchEvent("click");
+      return true;
+    } catch {}
+
+    try {
+      await locator.evaluate((element) => {
+        if (element instanceof HTMLElement) {
+          element.click();
+          return;
+        }
+        element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, composed: true }));
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   private resolveExecutablePath(): string {
     const configured = this.options.executablePath?.trim();
     if (configured) {
@@ -1402,26 +1445,45 @@ export class LocalPlaywrightWorkerPool implements PlaywrightWorkerPool {
 
   async clickSelector(sessionId: string, selector: string): Promise<boolean> {
     const worker = this.getWorker(sessionId);
-    const locator = this.getCurrentBrowsingContext(worker).locator(selector).first();
-    if (await locator.count() === 0) return false;
-    await locator.click();
-    return true;
+    const locator = await this.resolvePreferredLocator(worker, selector);
+    if (!locator) return false;
+    return await this.robustClick(locator);
   }
 
   async typeIntoSelector(sessionId: string, selector: string, text: string): Promise<boolean> {
     const worker = this.getWorker(sessionId);
-    const locator = this.getCurrentBrowsingContext(worker).locator(selector).first();
-    if (await locator.count() === 0) return false;
-    await locator.fill(text);
-    return true;
+    const locator = await this.resolvePreferredLocator(worker, selector);
+    if (!locator) return false;
+    try {
+      await locator.fill(text, { timeout: 5000 });
+      return true;
+    } catch {
+      try {
+        await locator.click({ force: true, timeout: 3000 });
+        await locator.fill(text, { timeout: 3000 });
+        return true;
+      } catch {
+        return false;
+      }
+    }
   }
 
   async pressSelector(sessionId: string, selector: string, key: string): Promise<boolean> {
     const worker = this.getWorker(sessionId);
-    const locator = this.getCurrentBrowsingContext(worker).locator(selector).first();
-    if (await locator.count() === 0) return false;
-    await locator.press(key);
-    return true;
+    const locator = await this.resolvePreferredLocator(worker, selector);
+    if (!locator) return false;
+    try {
+      await locator.press(key, { timeout: 5000 });
+      return true;
+    } catch {
+      try {
+        await locator.focus();
+        await locator.press(key, { timeout: 3000 });
+        return true;
+      } catch {
+        return false;
+      }
+    }
   }
 
   async readSelector(
@@ -1461,17 +1523,35 @@ export class LocalPlaywrightWorkerPool implements PlaywrightWorkerPool {
 
   async snapshotSession(sessionId: string): Promise<BrowserPageSnapshot | undefined> {
     const worker = this.getWorker(sessionId);
-    const snapshot = await this.getCurrentBrowsingContext(worker).evaluate(`(() => {
+    const snapshotScript = `(() => {
       const isVisible = (element) => {
         const rect = element.getBoundingClientRect();
         const style = window.getComputedStyle(element);
         return rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" && style.display !== "none";
       };
 
+      const escapeXPathText = (value) => {
+        if (!value.includes("'")) return "'" + value + "'";
+        if (!value.includes('"')) return '"' + value + '"';
+        return "concat(" + value.split("'").map((part, index) => {
+          if (index === 0) return "'" + part + "'";
+          return ",\\"'\\",'" + part + "'";
+        }).join("") + ")";
+      };
+
       const selectorFor = (element) => {
-        if (element.id) return '#' + CSS.escape(element.id);
-        if (element.getAttribute('data-testid')) return '[data-testid="' + CSS.escape(element.getAttribute('data-testid') || '') + '"]';
-        if (element.getAttribute('name')) return element.tagName.toLowerCase() + '[name="' + CSS.escape(element.getAttribute('name') || '') + '"]';
+        if (element.id) return "#" + CSS.escape(element.id);
+        if (element.getAttribute("data-testid")) return '[data-testid="' + CSS.escape(element.getAttribute("data-testid") || "") + '"]';
+        if (element.getAttribute("name")) return element.tagName.toLowerCase() + '[name="' + CSS.escape(element.getAttribute("name") || "") + '"]';
+        if (element.getAttribute("aria-label")) return element.tagName.toLowerCase() + '[aria-label="' + CSS.escape(element.getAttribute("aria-label") || "") + '"]';
+        if ((element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) && element.placeholder) {
+          return element.tagName.toLowerCase() + '[placeholder="' + CSS.escape(element.placeholder || "") + '"]';
+        }
+        const text = (element.textContent || "").replace(/\\s+/g, " ").trim();
+        if (text && text.length <= 80) {
+          if (element.tagName === "BUTTON") return "xpath=//button[normalize-space(.)=" + escapeXPathText(text) + "]";
+          if (element.tagName === "A") return "xpath=//a[normalize-space(.)=" + escapeXPathText(text) + "]";
+        }
         const parts = [];
         let current = element;
         while (current && parts.length < 4) {
@@ -1481,13 +1561,12 @@ export class LocalPlaywrightWorkerPool implements PlaywrightWorkerPool {
             parts.unshift(tag);
             break;
           }
-          const currentTag = current.tagName;
-          const siblings = [...parent.children].filter((candidate) => candidate.tagName === currentTag);
+          const siblings = [...parent.children].filter((candidate) => candidate.tagName === current.tagName);
           const index = siblings.indexOf(current) + 1;
           parts.unshift(tag + ':nth-of-type(' + index + ')');
           current = parent;
         }
-        return parts.join(' > ');
+        return parts.join(" > ");
       };
 
       const elements = [...document.querySelectorAll("a,button,input,textarea,select,[role='button'],[contenteditable='true']")]
@@ -1496,21 +1575,23 @@ export class LocalPlaywrightWorkerPool implements PlaywrightWorkerPool {
         .map((element) => ({
           selector: selectorFor(element),
           tagName: element.tagName.toLowerCase(),
-          text: (element.textContent || '').replace(/\\s+/g, ' ').trim(),
+          text: (element.textContent || "").replace(/\\s+/g, " ").trim(),
           type: element instanceof HTMLInputElement ? element.type : undefined,
           placeholder: element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ? (element.placeholder || undefined) : undefined,
           href: element instanceof HTMLAnchorElement ? element.href : undefined,
           value: element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ? element.value : undefined,
-          ariaLabel: element.getAttribute('aria-label') || undefined
+          ariaLabel: element.getAttribute("aria-label") || undefined
         }));
 
       return {
         url: window.location.href,
         title: document.title,
-        text: (document.body?.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 5000),
+        text: (document.body?.innerText || "").replace(/\\s+/g, " ").trim().slice(0, 5000),
         elements
       };
-    })()`) as BrowserPageSnapshot;
+    })()`;
+
+    const snapshot = await this.getCurrentBrowsingContext(worker).evaluate(snapshotScript) as BrowserPageSnapshot;
 
     return snapshot;
   }
