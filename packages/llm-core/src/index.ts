@@ -180,7 +180,9 @@ function buildAgentMessages(
         ' {"type":"wait","ms":1000}' +
         ' {"type":"done","result":"..."}' +
         ' {"type":"fail","reason":"..."}' +
-        "。优先复用页面里给出的 selector，不要编造不可见元素。当目标要求截图、截图结果、保存截图时，必须在 done 之前执行 screenshot 动作。"
+        "。优先复用页面里给出的 selector，不要编造不可见元素。当目标要求截图、截图结果、保存截图时，必须在 done 之前执行 screenshot 动作。" +
+        "如果页面标题或正文出现 Cloudflare、Turnstile、安全验证、Just a moment、请稍候、Ray ID 等特征，说明当前处于挑战页。" +
+        "遇到挑战页时，优先短暂 wait 1-2 次；若仍未出现可交互元素，就执行 screenshot 并 done，明确说明被挑战页拦截。"
     },
     {
       role: "user",

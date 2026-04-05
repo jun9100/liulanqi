@@ -135,13 +135,14 @@ Browser Service 运行模式：
 - `BROWSER_SERVICE_RUNTIME=mock`：默认模式，保留当前内存会话/占位 CDP 行为，适合跑测试
 - `BROWSER_SERVICE_RUNTIME=local`：为每个 session 拉起一个本地 Chromium 进程，并返回真实 CDP `browserWsUrl`
 - `BROWSER_HEADLESS=true`：`local` 模式下是否无头运行
+- `BROWSER_PATCH_MOUSE_SCREENXY=true`：`local` 模式下注入 `MouseEvent.screenX/screenY` patch，降低 CDP 点击坐标特征暴露
 - `BROWSER_EXECUTABLE_PATH=/custom/path/to/chromium`：指定自定义 Chromium 可执行文件
 - `BROWSER_LAUNCH_TIMEOUT_MS=15000`：等待本地 Chromium 暴露 DevTools 端点的超时时间
 
 CDP 内部队列参数：`BROWSER_CDP_MAX_MESSAGES`（默认 200）、`BROWSER_CHANNEL_SWEEP_MS`（默认 30000ms）。
 请求体大小上限：64KB（超限返回 `413 payload too large`）。
 
-当前已加入本地 Playwright/Chromium worker 模式、session manager、录像/trace 基础骨架；`/sessions/:id/cdp` 兼容层目前仍是轻量骨架，还不是完整透明的 CDP 代理。
+当前已加入本地 Playwright/Chromium worker 模式、session manager、录像/trace 基础骨架，以及基础 stealth patch（`navigator.webdriver`、`MouseEvent.screenX/screenY` 等）；`/sessions/:id/cdp` 兼容层目前仍是轻量骨架，还不是完整透明的 CDP 代理。
 
 ## Docker
 

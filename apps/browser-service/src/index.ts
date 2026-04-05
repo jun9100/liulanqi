@@ -18,7 +18,8 @@ const workers = config.browserServiceRuntime === "local"
   ? new LocalPlaywrightWorkerPool({
       executablePath: config.browserExecutablePath,
       headless: config.browserHeadless,
-      launchTimeoutMs: config.browserLaunchTimeoutMs
+      launchTimeoutMs: config.browserLaunchTimeoutMs,
+      patchMouseScreenXY: config.browserPatchMouseScreenXY
     })
   : new InMemoryPlaywrightWorkerPool();
 

@@ -9,6 +9,7 @@ export interface AppConfig {
   browserbaseDataDir: string;
   browserServiceRuntime: string;
   browserHeadless: boolean;
+  browserPatchMouseScreenXY: boolean;
   browserExecutablePath?: string;
   browserLaunchTimeoutMs: number;
   browserSessionTtlMs: number;
@@ -34,6 +35,7 @@ export const config: AppConfig = {
   browserbaseDataDir: process.env.BROWSERBASE_DATA_DIR ?? ".browserbase-like",
   browserServiceRuntime: process.env.BROWSER_SERVICE_RUNTIME ?? "mock",
   browserHeadless: (process.env.BROWSER_HEADLESS ?? "true") === "true",
+  browserPatchMouseScreenXY: (process.env.BROWSER_PATCH_MOUSE_SCREENXY ?? "true") === "true",
   browserExecutablePath: process.env.BROWSER_EXECUTABLE_PATH,
   browserLaunchTimeoutMs: Number(process.env.BROWSER_LAUNCH_TIMEOUT_MS ?? 15000),
   browserSessionTtlMs: Number(process.env.BROWSER_SESSION_TTL_MS ?? 600000),

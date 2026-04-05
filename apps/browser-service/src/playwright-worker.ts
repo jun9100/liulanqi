@@ -704,12 +704,29 @@ export interface LocalPlaywrightWorkerPoolOptions {
   executablePath?: string;
   headless: boolean;
   launchTimeoutMs: number;
+  patchMouseScreenXY: boolean;
 }
 
 export class LocalPlaywrightWorkerPool implements PlaywrightWorkerPool {
   private readonly workers = new Map<string, LocalWorkerSession>();
 
   constructor(private readonly options: LocalPlaywrightWorkerPoolOptions) {}
+
+  private async applyPageStealthHeaders(page: Page): Promise<void> {
+    await page.setExtraHTTPHeaders({
+      "accept-language": "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7"
+    }).catch(() => undefined);
+
+    const session = await page.context().newCDPSession(page).catch(() => undefined);
+    if (!session) return;
+
+    await session.send("Emulation.setUserAgentOverride", {
+      userAgent:
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36",
+      acceptLanguage: "zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7",
+      platform: "MacIntel"
+    }).catch(() => undefined);
+  }
 
   private sessionStorageStatePath(userDataDir: string): string {
     return join(userDataDir, SESSION_STORAGE_STATE_FILE);
@@ -768,6 +785,113 @@ export class LocalPlaywrightWorkerPool implements PlaywrightWorkerPool {
         markerKey: SESSION_STORAGE_MARKER_KEY
       }
     );
+  }
+
+  private async installStealthPatches(context: BrowserContext): Promise<void> {
+    await context.addInitScript(({ patchMouseScreenXY }) => {
+      Object.defineProperty(navigator, "webdriver", {
+        configurable: true,
+        get: () => undefined
+      });
+      Object.defineProperty(navigator, "languages", {
+        configurable: true,
+        get: () => ["zh-CN", "zh", "en-US", "en"]
+      });
+      Object.defineProperty(navigator, "plugins", {
+        configurable: true,
+        get: () => [1, 2, 3, 4, 5]
+      });
+      Object.defineProperty(navigator, "hardwareConcurrency", {
+        configurable: true,
+        get: () => 8
+      });
+      Object.defineProperty(navigator, "deviceMemory", {
+        configurable: true,
+        get: () => 8
+      });
+      Object.defineProperty(navigator, "maxTouchPoints", {
+        configurable: true,
+        get: () => 0
+      });
+      const chromeWindow = window as Window & { chrome?: { runtime?: object } };
+      chromeWindow.chrome ??= { runtime: {} };
+
+      const permissionQuery = navigator.permissions?.query?.bind(navigator.permissions);
+      if (permissionQuery) {
+        navigator.permissions.query = async (parameters: PermissionDescriptor) => {
+          if (parameters.name === "notifications") {
+            return {
+              name: parameters.name,
+              state: Notification.permission,
+              onchange: null,
+              addEventListener() {},
+              removeEventListener() {},
+              dispatchEvent() {
+                return false;
+              }
+            } as unknown as PermissionStatus;
+          }
+          return await permissionQuery(parameters);
+        };
+      }
+
+      const patchWebGL = (Ctor: typeof WebGLRenderingContext | typeof WebGL2RenderingContext | undefined) => {
+        if (!Ctor) return;
+        const original = Ctor.prototype.getParameter;
+        Object.defineProperty(Ctor.prototype, "getParameter", {
+          configurable: true,
+          value: function(parameter: number) {
+            if (parameter === 37445) return "Intel Inc.";
+            if (parameter === 37446) return "Intel(R) Iris(TM) Plus Graphics OpenGL Engine";
+            return original.call(this, parameter);
+          }
+        });
+      };
+
+      patchWebGL(window.WebGLRenderingContext);
+      patchWebGL(window.WebGL2RenderingContext);
+
+      if (!patchMouseScreenXY || typeof MouseEvent === "undefined") {
+        return;
+      }
+
+      const offsetX = 80 + Math.floor(Math.random() * 240);
+      const offsetY = 60 + Math.floor(Math.random() * 180);
+
+      const patchCoordinate = (prototype: MouseEvent, key: "screenX" | "screenY", fallbackOffset: number) => {
+        const descriptor = Object.getOwnPropertyDescriptor(prototype, key);
+        try {
+          Object.defineProperty(prototype, key, {
+            configurable: true,
+            enumerable: descriptor?.enumerable ?? true,
+            get() {
+              const nativeValue = descriptor?.get ? descriptor.get.call(this) : undefined;
+              const clientKey = key === "screenX" ? "clientX" : "clientY";
+              const windowKey = key === "screenX" ? "screenX" : "screenY";
+              const scrollKey = key === "screenX" ? "scrollX" : "scrollY";
+              const clientValue = typeof this[clientKey] === "number" ? this[clientKey] : 0;
+              if (typeof nativeValue === "number" && Number.isFinite(nativeValue) && nativeValue !== clientValue) {
+                return nativeValue;
+              }
+              const windowOffset = typeof window[windowKey] === "number" ? window[windowKey] : 0;
+              const scrollOffset = typeof window[scrollKey] === "number" ? window[scrollKey] : 0;
+              return Math.round(windowOffset + scrollOffset + clientValue + fallbackOffset);
+            }
+          });
+        } catch {
+          return;
+        }
+      };
+
+      patchCoordinate(MouseEvent.prototype, "screenX", offsetX);
+      patchCoordinate(MouseEvent.prototype, "screenY", offsetY);
+      if (typeof PointerEvent !== "undefined" && PointerEvent.prototype !== MouseEvent.prototype) {
+        patchCoordinate(PointerEvent.prototype as MouseEvent, "screenX", offsetX);
+        patchCoordinate(PointerEvent.prototype as MouseEvent, "screenY", offsetY);
+      }
+    }, {
+      patchMouseScreenXY: this.options.patchMouseScreenXY
+    });
   }
 
   private async captureSessionStorageState(worker: LocalWorkerSession): Promise<SessionStorageState> {
@@ -955,6 +1079,7 @@ export class LocalPlaywrightWorkerPool implements PlaywrightWorkerPool {
     worker.pageIds.set(pageId, page);
     worker.pageLookup.set(page, pageId);
     this.attachDownloadHandler(worker, page);
+    void this.applyPageStealthHeaders(page);
     page.on("close", () => {
       worker.pageIds.delete(pageId);
     });
@@ -1000,18 +1125,7 @@ export class LocalPlaywrightWorkerPool implements PlaywrightWorkerPool {
         throw new Error("chromium did not expose a default browser context over CDP");
       }
       await this.installSessionStorageRestore(context, sessionStorageState);
-      await context.addInitScript(() => {
-        Object.defineProperty(navigator, "webdriver", {
-          get: () => undefined
-        });
-        Object.defineProperty(navigator, "languages", {
-          get: () => ["zh-CN", "zh", "en-US", "en"]
-        });
-        Object.defineProperty(navigator, "plugins", {
-          get: () => [1, 2, 3, 4, 5]
-        });
-        (window as Window & { chrome?: { runtime?: object } }).chrome ??= { runtime: {} };
-      });
+      await this.installStealthPatches(context);
 
       const page = context.pages()[0] ?? await context.newPage();
       const worker: LocalWorkerSession = {
