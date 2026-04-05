@@ -7,6 +7,7 @@ function startBrowserService(port, token) {
   const child = spawn("node", ["apps/browser-service/dist/index.js"], {
     env: {
       ...process.env,
+      BROWSER_SERVICE_RUNTIME: "mock",
       BROWSER_SERVICE_PORT: String(port),
       BROWSER_SERVICE_ACCESS_TOKEN: token,
       BROWSER_MAX_SESSIONS: "2",
@@ -75,6 +76,14 @@ test("browser-service exposes self-hosted session endpoints", async () => {
     const base = `http://127.0.0.1:${port}`;
     const headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
 
+    const healthRes = await fetch(`${base}/health`);
+    assert.equal(healthRes.status, 200);
+    assert.deepEqual(await healthRes.json(), {
+      ok: true,
+      service: "browser-service",
+      runtime: "mock"
+    });
+
     const createdRes = await fetch(`${base}/sessions`, { method: "POST", headers });
     assert.equal(createdRes.status, 201);
     const created = await createdRes.json();
@@ -93,6 +102,61 @@ test("browser-service exposes self-hosted session endpoints", async () => {
       body: JSON.stringify({ instruction: "title" })
     });
     assert.equal(extractRes.status, 200);
+
+    const snapshotRes = await fetch(`${base}/sessions/${created.id}/snapshot`, { headers });
+    assert.equal(snapshotRes.status, 200);
+    const snapshot = await snapshotRes.json();
+    assert.equal(snapshot.url, "https://example.com");
+
+    const screenshotRes = await fetch(`${base}/sessions/${created.id}/screenshot?fullPage=1`, { headers });
+    assert.equal(screenshotRes.status, 200);
+    const screenshot = Buffer.from(await screenshotRes.arrayBuffer());
+    assert.ok(screenshot.length > 20);
+
+    const clickRes = await fetch(`${base}/sessions/${created.id}/click`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ selector: "a" })
+    });
+    assert.equal(clickRes.status, 200);
+
+    const typeNavRes = await fetch(`${base}/sessions/${created.id}/navigate`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ url: "https://webdriver.local.test/interaction" })
+    });
+    assert.equal(typeNavRes.status, 200);
+
+    const typeRes = await fetch(`${base}/sessions/${created.id}/type`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ selector: "#name", text: "hello" })
+    });
+    assert.equal(typeRes.status, 200);
+
+    const readRes = await fetch(`${base}/sessions/${created.id}/read`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ selector: "#name", field: "value" })
+    });
+    assert.equal(readRes.status, 200);
+    const read = await readRes.json();
+    assert.equal(read.value, "hello");
+
+    const pressRes = await fetch(`${base}/sessions/${created.id}/press`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ selector: "#name", key: "Enter" })
+    });
+    assert.equal(pressRes.status, 200);
+
+    const missingClickRes = await fetch(`${base}/sessions/${created.id}/click`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ selector: "#does-not-exist" })
+    });
+    assert.equal(missingClickRes.status, 404);
+    assert.deepEqual(await missingClickRes.json(), { message: "selector not found" });
 
 
     const invalidJsonRes = await fetch(`${base}/sessions/${created.id}/navigate`, {
@@ -113,6 +177,7 @@ test("browser-service exposes self-hosted session endpoints", async () => {
     assert.equal(connectRes.status, 200);
     const cdp = await connectRes.json();
     assert.ok(cdp.wsUrl.includes(`/sessions/${created.id}/cdp`));
+    assert.ok(cdp.browserWsUrl);
 
     const cdpProbeRes = await fetch(`${base}${cdp.wsUrl}`);
     assert.equal(cdpProbeRes.status, 401);

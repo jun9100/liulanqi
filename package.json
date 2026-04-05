@@ -19,5 +19,8 @@
     "@types/node": "^22.15.2",
     "tsx": "^4.19.3",
     "typescript": "^5.8.3"
+  },
+  "dependencies": {
+    "selenium-webdriver": "^4.41.0"
   }
 }

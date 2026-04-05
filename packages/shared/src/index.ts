@@ -35,6 +35,55 @@ export interface BrowserSessionEvent {
   createdAt: Date;
 }
 
+export interface BrowserPageElement {
+  selector: string;
+  tagName: string;
+  text?: string;
+  type?: string;
+  placeholder?: string;
+  href?: string;
+  value?: string;
+  ariaLabel?: string;
+}
+
+export interface BrowserSnapshotPage {
+  id: string;
+  url: string;
+  title: string;
+}
+
+export interface BrowserSnapshotFrame {
+  index: number;
+  url: string;
+  name?: string;
+}
+
+export interface BrowserPageSnapshot {
+  url: string;
+  title: string;
+  text: string;
+  elements: BrowserPageElement[];
+  currentPageId?: string;
+  pages?: BrowserSnapshotPage[];
+  currentFrameIndex?: number | null;
+  frames?: BrowserSnapshotFrame[];
+}
+
+export type BrowserAgentAction =
+  | { type: "navigate"; url: string }
+  | { type: "back" }
+  | { type: "forward" }
+  | { type: "refresh" }
+  | { type: "click"; selector: string }
+  | { type: "type"; selector: string; text: string }
+  | { type: "press"; selector: string; key: string }
+  | { type: "read"; selector: string; field: "text" | "value" | "href" | "html" | "attribute"; attribute?: string }
+  | { type: "read_many"; items: Array<{ selector: string; field: "text" | "value" | "href" | "html" | "attribute"; attribute?: string }> }
+  | { type: "screenshot"; fullPage?: boolean }
+  | { type: "wait"; ms: number }
+  | { type: "done"; result: string }
+  | { type: "fail"; reason: string };
+
 export interface TaskExecutionRequest {
   goal: string;
 }
